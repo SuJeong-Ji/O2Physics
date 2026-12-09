@@ -9,6 +9,7 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file ElectronModule.h
 /// \brief write relevant information about primary electrons.
 /// \author daiki.sekihata@cern.ch
 
@@ -20,40 +21,23 @@
 #include "PWGEM/Dilepton/Utils/MlResponseSCT.h"
 #include "PWGEM/Dilepton/Utils/PairUtilities.h"
 #include "PWGEM/Dilepton/Utils/SemiCharmTag.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "Common/Core/PID/PIDTOFParamService.h"
 #include "Common/Core/RecoDecay.h"
-#include "Common/Core/TableHelper.h"
 #include "Common/Core/trackUtilities.h"
-#include "Common/DataModel/CollisionAssociationTables.h"
-#include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/PIDResponseTOF.h"
-#include "Common/DataModel/PIDResponseTPC.h"
 #include "Tools/ML/MlResponse.h"
 
-#include <CCDB/BasicCCDBManager.h>
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <DCAFitter/DCAFitterN.h>
-#include <DataFormatsCalibration/MeanVertexObject.h>
-#include <DataFormatsParameters/GRPMagField.h>
-#include <DataFormatsParameters/GRPObject.h>
-#include <DetectorsBase/MatLayerCylSet.h>
 #include <DetectorsBase/Propagator.h>
-#include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
-#include <Framework/AnalysisTask.h>
 #include <Framework/Array2D.h>
 #include <Framework/Configurable.h>
-#include <Framework/DataTypes.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
-#include <Framework/InitContext.h>
-#include <Framework/OutputObjHeader.h>
-#include <Framework/runDataProcessing.h>
-#include <MathUtils/Utils.h>
-#include <PID/PIDTOFParamService.h>
+#include <Framework/Logger.h>
 #include <ReconstructionDataFormats/DCA.h>
 #include <ReconstructionDataFormats/PID.h>
 
@@ -103,6 +87,8 @@ struct electronCut : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> minTPCNsigmaEl{"minTPCNsigmaEl", -2.5, "min. TPC n sigma for electron inclusion"};
   o2::framework::Configurable<float> maxTPCNsigmaEl{"maxTPCNsigmaEl", 3.5, "max. TPC n sigma for electron inclusion"};
   o2::framework::Configurable<float> maxTOFNsigmaEl{"maxTOFNsigmaEl", 3.5, "max. TOF n sigma for electron inclusion"};
+  o2::framework::Configurable<float> minTPCNsigmaMu{"minTPCNsigmaMu", 0.0, "min. TPC n sigma for muon exclusion"};
+  o2::framework::Configurable<float> maxTPCNsigmaMu{"maxTPCNsigmaMu", 0.0, "max. TPC n sigma for muon exclusion"};
   o2::framework::Configurable<float> maxTPCNsigmaPi{"maxTPCNsigmaPi", 2.5, "max. TPC n sigma for pion exclusion"};
   o2::framework::Configurable<float> minTPCNsigmaPi{"minTPCNsigmaPi", -1e+10, "min. TPC n sigma for pion exclusion"}; // set to -2 for lowB, -1e+10 for nominalB
   o2::framework::Configurable<float> maxTPCNsigmaKa{"maxTPCNsigmaKa", 2.5, "max. TPC n sigma for kaon exclusion"};
@@ -118,6 +104,10 @@ struct electronCut : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> minNelectron{"minNelectron", 0, "min number of electron candidates per collision"};
   o2::framework::Configurable<bool> includeITSsa{"includeITSsa", false, "Flag to include ITSsa tracks only for MC. switch ON only if needed."};
   o2::framework::Configurable<bool> useTOFNSigmaDeltaBC{"useTOFNSigmaDeltaBC", false, "Flag to shift delta BC for TOF n sigma (only with TTCA)"};
+  o2::framework::Configurable<bool> useElectronHypothesis{"useElectronHypothesis", true, "force to use trackParCov.setPID(o2::track::PID::Electron)"};
+
+  o2::framework::Configurable<uint8_t> dcaType{"dcaType", 0, "type of DCA cut. 0:3D, 1:XY, 2:Z, else:3D"};
+  o2::framework::Configurable<float> max_dca_in_sigma{"max_dca_in_sigma", 1e+10, "max dca in sigma for a single track"};
 
   // configuration for PID ML
   o2::framework::Configurable<bool> usePIDML{"usePIDML", false, "Flag to use PID ML"};
@@ -148,7 +138,9 @@ struct electronPFCut : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> dca_z_max{"dca_z_max", 1.0, "max DCAz in cm"};
   o2::framework::Configurable<float> minTPCNsigmaEl{"minTPCNsigmaEl", -2.0, "min. TPC n sigma for electron inclusion"};
   o2::framework::Configurable<float> maxTPCNsigmaEl{"maxTPCNsigmaEl", 3.0, "max. TPC n sigma for electron inclusion"};
-  o2::framework::Configurable<float> maxTOFNsigmaEl{"maxTOFNsigmaEl", 1e+10, "max. TOF n sigma for electron inclusion"};
+  o2::framework::Configurable<float> maxTOFNsigmaEl{"maxTOFNsigmaEl", 3.0, "max. TOF n sigma for electron inclusion"};
+  o2::framework::Configurable<float> minTPCNsigmaMu{"minTPCNsigmaMu", 0.0, "min. TPC n sigma for muon exclusion"};
+  o2::framework::Configurable<float> maxTPCNsigmaMu{"maxTPCNsigmaMu", 0.0, "max. TPC n sigma for muon exclusion"};
   o2::framework::Configurable<float> maxTPCNsigmaPi{"maxTPCNsigmaPi", 0.0, "max. TPC n sigma for pion exclusion"};
   o2::framework::Configurable<float> minTPCNsigmaPi{"minTPCNsigmaPi", 0.0, "min. TPC n sigma for pion exclusion"}; // set to -2 for lowB, -1e+10 for nominalB
   o2::framework::Configurable<float> maxTPCNsigmaKa{"maxTPCNsigmaKa", 0.0, "max. TPC n sigma for kaon exclusion"};
@@ -394,19 +386,19 @@ class ElectronModule
     // initialize MLResponse
     if (fElectronCut.usePIDML) {
       LOGF(info, "loading ONNX for ML PID");
-      static constexpr int nClassesMl = 2;
+      static constexpr int NClassesMl = 2;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutSmaller};
       const std::vector<std::string> labelsClasses = {"Background", "Signal"};
       const uint32_t nBinsMl = fElectronCut.binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = fElectronCut.cutsMl.value[i];
       }
-      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponsePID.configure(fElectronCut.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+      mlResponsePID.configure(fElectronCut.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
       if (fElectronCut.loadModelsFromCCDB) {
         mlResponsePID.setModelPathsCCDB(fElectronCut.onnxFileNames, ccdbApi, fElectronCut.onnxPathsCCDB, bc.timestamp());
       } else {
@@ -419,21 +411,21 @@ class ElectronModule
 
     if (fConfigDFeT.useML) {
       LOGF(info, "loading ONNX for SCT eT");
-      static constexpr int nClassesMl = 4;
+      static constexpr int NClassesMl = 4;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot};
       const std::vector<std::string> labelsClasses = {"background", "prompthc", "nonprompthc", "hb"};
       const uint32_t nBinsMl = fConfigDFeT.binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = 0.0;
         cutsMlArr[i][2] = 0.0;
         cutsMlArr[i][3] = 0.0;
       }
-      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponseSCTeT.configure(fConfigDFeT.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+      mlResponseSCTeT.configure(fConfigDFeT.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
       if (fConfigDFeT.loadModelsFromCCDB) {
         mlResponseSCTeT.setModelPathsCCDB(fConfigDFeT.onnxFileNames, ccdbApi, fConfigDFeT.onnxPathsCCDB, bc.timestamp());
       } else {
@@ -446,21 +438,21 @@ class ElectronModule
 
     // if (fConfigDFeV0.useML) {
     //   LOGF(info, "loading ONNX for SCT eV0");
-    //   static constexpr int nClassesMl = 4;
+    //   static constexpr int NClassesMl = 4;
     //   const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot};
     //   const std::vector<std::string> labelsClasses = {"background", "prompthc", "nonprompthc", "hb"};
     //   const uint32_t nBinsMl = fConfigDFeV0.binsMl.value.size() - 1;
     //   const std::vector<std::string> labelsBins(nBinsMl, "bin");
-    //   double cutsMlArr[nBinsMl][nClassesMl];
+    //   std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
     //   for (uint32_t i = 0; i < nBinsMl; i++) {
     //     cutsMlArr[i][0] = 0.0;
     //     cutsMlArr[i][1] = 0.0;
     //     cutsMlArr[i][2] = 0.0;
     //     cutsMlArr[i][3] = 0.0;
     //   }
-    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-    //   mlResponseSCTeV0.configure(fConfigDFeV0.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+    //   mlResponseSCTeV0.configure(fConfigDFeV0.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
     //   if (fConfigDFeV0.loadModelsFromCCDB) {
     //     mlResponseSCTeV0.setModelPathsCCDB(fConfigDFeV0.onnxFileNames, ccdbApi, fConfigDFeV0.onnxPathsCCDB, bc.timestamp());
     //   } else {
@@ -473,20 +465,20 @@ class ElectronModule
 
     // if (fConfigDFeC.useML) {
     //   LOGF(info, "loading ONNX for SCT eC");
-    //   static constexpr int nClassesMl = 3;
+    //   static constexpr int NClassesMl = 3;
     //   const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot};
     //   const std::vector<std::string> labelsClasses = {"background", "prompthc", "nonprompthc"};
     //   const uint32_t nBinsMl = fConfigDFeC.binsMl.value.size() - 1;
     //   const std::vector<std::string> labelsBins(nBinsMl, "bin");
-    //   double cutsMlArr[nBinsMl][nClassesMl];
+    //   std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
     //   for (uint32_t i = 0; i < nBinsMl; i++) {
     //     cutsMlArr[i][0] = 0.0;
     //     cutsMlArr[i][1] = 0.0;
     //     cutsMlArr[i][2] = 0.0;
     //   }
-    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-    //   mlResponseSCTeC.configure(fConfigDFeC.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+    //   mlResponseSCTeC.configure(fConfigDFeC.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
     //   if (fConfigDFeC.loadModelsFromCCDB) {
     //     mlResponseSCTeC.setModelPathsCCDB(fConfigDFeC.onnxFileNames, ccdbApi, fConfigDFeC.onnxPathsCCDB, bc.timestamp());
     //   } else {
@@ -509,6 +501,7 @@ class ElectronModule
     registry.add("Track/hEtaPhi", "#eta vs. #varphi;#varphi (rad.);#eta", o2::framework::HistType::kTH2F, {{180, 0, 2 * M_PI}, {20, -1.0f, 1.0f}}, false);
     registry.add("Track/hDCAxyz", "DCA xy vs. z;DCA_{xy} (cm);DCA_{z} (cm)", o2::framework::HistType::kTH2F, {{200, -1.0f, 1.0f}, {200, -1.0f, 1.0f}}, false);
     registry.add("Track/hDCAxyzSigma", "DCA xy vs. z;DCA_{xy} (#sigma);DCA_{z} (#sigma)", o2::framework::HistType::kTH2F, {{200, -10.0f, 10.0f}, {200, -10.0f, 10.0f}}, false);
+    registry.add("Track/hDCA3dSigma", "DCA 3d;DCA_{3D} (#sigma);", o2::framework::HistType::kTH1F, {{100, 0.0f, 10.0f}}, false);
     registry.add("Track/hDCAxyRes_Pt", "DCA_{xy} resolution vs. pT;p_{T} (GeV/c);DCA_{xy} resolution (#mum)", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {500, 0., 500}}, false);
     registry.add("Track/hDCAzRes_Pt", "DCA_{z} resolution vs. pT;p_{T} (GeV/c);DCA_{z} resolution (#mum)", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {500, 0., 500}}, false);
     registry.add("Track/hNclsTPC", "number of TPC clusters", o2::framework::HistType::kTH1F, {{161, -0.5, 160.5}}, false);
@@ -519,11 +512,12 @@ class ElectronModule
     registry.add("Track/hTPCNcls2Nf", "TPC Ncls/Nfindable", o2::framework::HistType::kTH1F, {{200, 0, 2}}, false);
     registry.add("Track/hTPCNclsShared", "TPC Ncls shared/Ncls;p_{T} (GeV/c);N_{cls}^{shared}/N_{cls} in TPC", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 1}}, false);
     registry.add("Track/hNclsITS", "number of ITS clusters", o2::framework::HistType::kTH1F, {{8, -0.5, 7.5}}, false);
-    registry.add("Track/hChi2ITS", "chi2/number of ITS clusters", o2::framework::HistType::kTH1F, {{100, 0, 10}}, false);
+    registry.add("Track/hChi2ITS", "chi2/number of ITS clusters", o2::framework::HistType::kTH1F, {{72, 0, 36}}, false);
     registry.add("Track/hITSClusterMap", "ITS cluster map", o2::framework::HistType::kTH1F, {{128, -0.5, 127.5}}, false);
     registry.add("Track/hTPCdEdx", "TPC dE/dx;p_{in} (GeV/c);TPC dE/dx (a.u.)", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {200, 0, 200}}, false);
     registry.add("Track/hTPCdEdxMC", "TPC dE/dx;p_{in} (GeV/c);TPC dE/dx (a.u.)", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {200, 0, 200}}, false);
     registry.add("Track/hTPCNsigmaEl", "TPC n sigma el;p_{in} (GeV/c);n #sigma_{e}^{TPC}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    registry.add("Track/hTPCNsigmaMu", "TPC n sigma mu;p_{in} (GeV/c);n #sigma_{#mu}^{TPC}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
     registry.add("Track/hTPCNsigmaPi", "TPC n sigma pi;p_{in} (GeV/c);n #sigma_{#pi}^{TPC}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
     registry.add("Track/hTPCNsigmaKa", "TPC n sigma ka;p_{in} (GeV/c);n #sigma_{K}^{TPC}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
     registry.add("Track/hTPCNsigmaPr", "TPC n sigma pr;p_{in} (GeV/c);n #sigma_{p}^{TPC}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
@@ -692,7 +686,7 @@ class ElectronModule
       o2::dataformats::DCA mDcaInfoCov;
       mDcaInfoCov.set(999, 999, 999, 999, 999);
       auto trackParCov = getTrackParCov(track);
-      trackParCov.setPID(o2::track::PID::Electron);
+      trackParCov.setPID(fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : track.pidForTracking());
       bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
       if (!isPropOK) {
         return;
@@ -794,7 +788,7 @@ class ElectronModule
     o2::dataformats::DCA mDcaInfoCov;
     mDcaInfoCov.set(999, 999, 999, 999, 999);
     auto trackParCov = getTrackParCov(track);
-    trackParCov.setPID(o2::track::PID::Electron);
+    trackParCov.setPID(fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : track.pidForTracking());
     bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
     if (!isPropOK) {
       return false;
@@ -803,6 +797,10 @@ class ElectronModule
     float dcaZ = mDcaInfoCov.getZ();
 
     if (std::fabs(dcaXY) > fElectronCut.dca_xy_max || std::fabs(dcaZ) > fElectronCut.dca_z_max) {
+      return false;
+    }
+
+    if ((std::array<float, 3>{dca3DinSigmaOTF(dcaXY, dcaZ, trackParCov.getSigmaY2(), trackParCov.getSigmaZ2(), trackParCov.getSigmaZY()), dcaXY / std::sqrt(trackParCov.getSigmaY2()), dcaZ / std::sqrt(trackParCov.getSigmaZ2())}[fElectronCut.dcaType]) > fElectronCut.max_dca_in_sigma) {
       return false;
     }
 
@@ -872,7 +870,7 @@ class ElectronModule
     o2::dataformats::DCA mDcaInfoCov;
     mDcaInfoCov.set(999, 999, 999, 999, 999);
     auto trackParCov = getTrackParCov(track);
-    trackParCov.setPID(o2::track::PID::Electron);
+    trackParCov.setPID(fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : track.pidForTracking());
     bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
     if (!isPropOK) {
       return false;
@@ -941,6 +939,9 @@ class ElectronModule
   {
     float tofNSigmaEl = fMapTOFNsigmaElReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())];
     if (track.tpcNSigmaEl() < eCut.minTPCNsigmaEl.value || eCut.maxTPCNsigmaEl.value < track.tpcNSigmaEl()) {
+      return false;
+    }
+    if (track.tpcNSigmaMu() < eCut.minTPCNsigmaMu.value || eCut.maxTPCNsigmaMu.value < track.tpcNSigmaMu()) {
       return false;
     }
     if (eCut.minTPCNsigmaPi.value < track.tpcNSigmaPi() && track.tpcNSigmaPi() < eCut.maxTPCNsigmaPi.value && track.tpcInnerParam() < eCut.max_pin_for_pion_rejection.value) {
@@ -1055,7 +1056,7 @@ class ElectronModule
                            dcaXY, dcaZ, trackParCov.getSigmaY2(), trackParCov.getSigmaZY(), trackParCov.getSigmaZ2(),
                            track.tpcNClsFindable(), track.tpcNClsFindableMinusFound(), track.tpcNClsFindableMinusPID(), track.tpcNClsFindableMinusCrossedRows(), track.tpcNClsShared(),
                            track.tpcChi2NCl(), track.tpcInnerParam(),
-                           track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
+                           track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaMu(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
                            beta, tofNSigmaEl,
                            track.itsClusterSizes(),
                            track.itsChi2NCl(), track.tofChi2(), track.detectorMap(),
@@ -1116,6 +1117,7 @@ class ElectronModule
     registry.fill(HIST("Track/hEtaPhi"), phi, eta);
     registry.fill(HIST("Track/hDCAxyz"), dcaXY, dcaZ);
     registry.fill(HIST("Track/hDCAxyzSigma"), dcaXY / std::sqrt(trackParCov.getSigmaY2()), dcaZ / std::sqrt(trackParCov.getSigmaZ2()));
+    registry.fill(HIST("Track/hDCA3dSigma"), dca3DinSigmaOTF(dcaXY, dcaZ, trackParCov.getSigmaY2(), trackParCov.getSigmaZ2(), trackParCov.getSigmaZY()));
     registry.fill(HIST("Track/hDCAxyRes_Pt"), pt, std::sqrt(trackParCov.getSigmaY2()) * 1e+4); // convert cm to um
     registry.fill(HIST("Track/hDCAzRes_Pt"), pt, std::sqrt(trackParCov.getSigmaZ2()) * 1e+4);  // convert cm to um
     registry.fill(HIST("Track/hNclsITS"), track.itsNCls());
@@ -1131,6 +1133,7 @@ class ElectronModule
     registry.fill(HIST("Track/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
     registry.fill(HIST("Track/hTPCdEdxMC"), track.tpcInnerParam(), mcTunedTPCSignal);
     registry.fill(HIST("Track/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
+    registry.fill(HIST("Track/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
     registry.fill(HIST("Track/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
     registry.fill(HIST("Track/hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
     registry.fill(HIST("Track/hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
@@ -1343,8 +1346,7 @@ class ElectronModule
     if (bcs.size() == 0) {
       return;
     }
-    auto bc = bcs.begin();
-    initCCDB(bc);
+    initCCDB(bcs.begin());
 
     calculateTOFNSigmaWithReassociation<true>(collisions, bcs, tracks, trackIndices, cache, perColTrack, trackIndicesPerCollision);
 
@@ -1363,7 +1365,7 @@ class ElectronModule
       }
 
       if constexpr (isTriggerAnalysis) {
-        if (collision.swtaliastmp_raw() == 0) {
+        if (collision.triggerMask_raw() == 0) {
           continue;
         }
       }
@@ -1413,6 +1415,30 @@ class ElectronModule
 
       if (fDoSCTwithTracks) {
         hadronIds.reserve(trackIdsThisCollision.size());
+        for (const auto& trackId : trackIdsThisCollision) {
+          auto track = trackId.template track_as<TTracks>();
+          auto trackParCov = getTrackParCov(track);
+          o2::dataformats::DCA mDcaInfoCov;
+          mDcaInfoCov.set(999, 999, 999, 999, 999);
+          trackParCov.setPID(track.pidForTracking());
+          bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
+          if (!isPropOK) {
+            continue;
+          }
+          float dcaXY = mDcaInfoCov.getY();
+          float dcaZ = mDcaInfoCov.getZ();
+          if (isSelectedHadron(collision, track, trackParCov, dcaXY, dcaZ)) {
+            float tpcSignal = track.tpcSignal();
+            if constexpr (isMC) {
+              tpcSignal = track.mcTunedTPCSignal();
+            }
+            registry.fill(HIST("SCT/Track/hs"), trackParCov.getPt(), trackParCov.getEta(), RecoDecay::constrainAngle(trackParCov.getPhi(), 0, 1U));
+            registry.fill(HIST("SCT/Track/hDCA"), dcaXY, dcaZ);
+            registry.fill(HIST("SCT/Track/hTPCdEdx"), track.tpcInnerParam(), tpcSignal);
+            registry.fill(HIST("SCT/Track/hTOFbeta"), trackParCov.getP(), fMapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
+            hadronIds.emplace_back(track.globalIndex());
+          }
+        } // end of track loop
       }
 
       // if (fDoSCTwithV0s) {
@@ -1534,38 +1560,13 @@ class ElectronModule
       //   } // end of cascade loop
       // }
 
-      for (const auto& trackId : trackIdsThisCollision) {
-        auto track = trackId.template track_as<TTracks>();
-        auto trackParCov = getTrackParCov(track);
-        o2::dataformats::DCA mDcaInfoCov;
-        mDcaInfoCov.set(999, 999, 999, 999, 999);
-        trackParCov.setPID(track.pidForTracking());
-        bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
-        if (!isPropOK) {
-          continue;
-        }
-        float dcaXY = mDcaInfoCov.getY();
-        float dcaZ = mDcaInfoCov.getZ();
-        if (isSelectedHadron(collision, track, trackParCov, dcaXY, dcaZ)) {
-          float tpcSignal = track.tpcSignal();
-          if constexpr (isMC) {
-            tpcSignal = track.mcTunedTPCSignal();
-          }
-          registry.fill(HIST("SCT/Track/hs"), trackParCov.getPt(), trackParCov.getEta(), RecoDecay::constrainAngle(trackParCov.getPhi(), 0, 1U));
-          registry.fill(HIST("SCT/Track/hDCA"), dcaXY, dcaZ);
-          registry.fill(HIST("SCT/Track/hTPCdEdx"), track.tpcInnerParam(), tpcSignal);
-          registry.fill(HIST("SCT/Track/hTOFbeta"), trackParCov.getP(), fMapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
-          hadronIds.emplace_back(track.globalIndex());
-        }
-      } // end of track loop
-
       auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
       for (auto it = range_electrons.first; it != range_electrons.second; it++) {
         auto electron = tracks.rawIteratorAt(it->second);
         o2::dataformats::DCA mDcaInfoCov;
         mDcaInfoCov.set(999, 999, 999, 999, 999);
         auto trackParCov = getTrackParCov(electron);
-        trackParCov.setPID(o2::track::PID::Electron);
+        trackParCov.setPID(fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking());
         bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
         if (!isPropOK) {
           continue;
@@ -1587,7 +1588,7 @@ class ElectronModule
           }
 
           auto trackParCov2 = getTrackParCov(looseElectron);
-          trackParCov2.setPID(o2::track::PID::Electron);
+          trackParCov2.setPID(fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : looseElectron.pidForTracking());
           bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov2, 2.f, matCorr, &mDcaInfoCov);
           if (!isPropOK) {
             continue;
@@ -1608,12 +1609,12 @@ class ElectronModule
           registry.fill(HIST("Prefilter/Pair/hMvsPhiV"), phiv, v12.M());
 
           if (v12.M() < fElectronPFCut.slope * phiv + fElectronPFCut.intercept) {
-            pfb |= (uint8_t(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
+            pfb |= (static_cast<uint8_t>(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
           }
 
           for (int i = 0; i < static_cast<int>(max_mee_vec.size()); i++) {
             if (v12.M() < max_mee_vec.at(i)) {
-              pfb |= (uint8_t(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
+              pfb |= (static_cast<uint8_t>(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
             }
           } // end of mee loop
 
@@ -1646,7 +1647,7 @@ class ElectronModule
           hadronParCov.setPID(hadron.pidForTracking());
           o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, hadronParCov, 2.f, matCorr, &mDcaInfoCov);
 
-          auto eTpair = o2::aod::pwgem::dilepton::utils::makePairLeptonTrack(dfeT, collision, electron, hadron, o2::track::PID::Electron, hadron.pidForTracking());
+          auto eTpair = o2::aod::pwgem::dilepton::utils::makePairLeptonTrack(dfeT, collision, electron, hadron, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), hadron.pidForTracking(), o2::constants::physics::MassElectron);
           registry.fill(HIST("SCT/eT/hDecayLength"), eTpair.lxy, eTpair.lz);
           registry.fill(HIST("SCT/eT/hCosPA"), eTpair.cospa);
           registry.fill(HIST("SCT/eT/hDCA2legs"), eTpair.dca2legs);
@@ -1698,7 +1699,7 @@ class ElectronModule
         //   o2::dataformats::DCA impactParameterV0;
         //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, v0ParCov, 2.f, matCorr, &impactParameterV0); // v0ParCov is TrackParCov object
 
-        //   auto eV0pair = o2::aod::pwgem::dilepton::utils::makePairLeptonV0(dfeV0, collision, electron, v0, o2::track::PID::Electron, o2::track::PID::K0);
+        //   auto eV0pair = o2::aod::pwgem::dilepton::utils::makePairLeptonV0(dfeV0, collision, electron, v0, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::K0, o2::constants::physics::MassElectron);
         //   registry.fill(HIST("SCT/eV0/hDecayLength"), eV0pair.lxy, eV0pair.lz);
         //   registry.fill(HIST("SCT/eV0/hCosPA"), eV0pair.cospa);
         //   registry.fill(HIST("SCT/eV0/hDCA2legs"), eV0pair.dca2legs);
@@ -1749,7 +1750,7 @@ class ElectronModule
           //   o2::dataformats::DCA impactParameterV0;
           //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, v0ParCov, 2.f, matCorr, &impactParameterV0); // v0ParCov is TrackParCov object
 
-          //   auto eV0pair = o2::aod::pwgem::dilepton::utils::makePairLeptonV0(dfeV0, collision, electron, v0, o2::track::PID::Electron, o2::track::PID::Lambda);
+          //   auto eV0pair = o2::aod::pwgem::dilepton::utils::makePairLeptonV0(dfeV0, collision, electron, v0, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::Lambda, o2::constants::physics::MassElectron);
           //   registry.fill(HIST("SCT/eV0/hDecayLength"), eV0pair.lxy, eV0pair.lz);
           //   registry.fill(HIST("SCT/eV0/hCosPA"), eV0pair.cospa);
           //   registry.fill(HIST("SCT/eV0/hDCA2legs"), eV0pair.dca2legs);
@@ -1800,7 +1801,7 @@ class ElectronModule
           //   o2::dataformats::DCA impactParameterCasc;
           //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, cascadeParCov, 2.f, matCorr, &impactParameterCasc); // cascadeParCov is TrackParCov object
 
-          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, o2::track::PID::Electron, o2::track::PID::XiMinus);
+          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::XiMinus, o2::constants::physics::MassElectron);
           //   registry.fill(HIST("SCT/eC/hDecayLength"), eCpair.lxy, eCpair.lz);
           //   registry.fill(HIST("SCT/eC/hCosPA"), eCpair.cospa);
           //   registry.fill(HIST("SCT/eC/hDCA2legs"), eCpair.dca2legs);
@@ -1851,7 +1852,7 @@ class ElectronModule
           //   o2::dataformats::DCA impactParameterCasc;
           //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, cascadeParCov, 2.f, matCorr, &impactParameterCasc); // cascadeParCov is TrackParCov object
 
-          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, o2::track::PID::Electron, o2::track::PID::OmegaMinus);
+          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::OmegaMinus, o2::constants::physics::MassElectron);
           //   registry.fill(HIST("SCT/eC/hDecayLength"), eCpair.lxy, eCpair.lz);
           //   registry.fill(HIST("SCT/eC/hCosPA"), eCpair.cospa);
           //   registry.fill(HIST("SCT/eC/hDCA2legs"), eCpair.dca2legs);
@@ -1902,7 +1903,7 @@ class ElectronModule
           //   o2::dataformats::DCA impactParameterV0;
           //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, v0ParCov, 2.f, matCorr, &impactParameterV0); // v0ParCov is TrackParCov object
 
-          //   auto eV0pair = o2::aod::pwgem::dilepton::utils::makePairLeptonV0(dfeV0, collision, electron, v0, o2::track::PID::Electron, o2::track::PID::Lambda);
+          //   auto eV0pair = o2::aod::pwgem::dilepton::utils::makePairLeptonV0(dfeV0, collision, electron, v0, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::Lambda, o2::constants::physics::MassElectron);
           //   registry.fill(HIST("SCT/eV0/hDecayLength"), eV0pair.lxy, eV0pair.lz);
           //   registry.fill(HIST("SCT/eV0/hCosPA"), eV0pair.cospa);
           //   registry.fill(HIST("SCT/eV0/hDCA2legs"), eV0pair.dca2legs);
@@ -1953,7 +1954,7 @@ class ElectronModule
           //   o2::dataformats::DCA impactParameterCasc;
           //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, cascadeParCov, 2.f, matCorr, &impactParameterCasc); // cascadeParCov is TrackParCov object
 
-          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, o2::track::PID::Electron, o2::track::PID::XiMinus);
+          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::XiMinus, o2::constants::physics::MassElectron);
           //   registry.fill(HIST("SCT/eC/hDecayLength"), eCpair.lxy, eCpair.lz);
           //   registry.fill(HIST("SCT/eC/hCosPA"), eCpair.cospa);
           //   registry.fill(HIST("SCT/eC/hDCA2legs"), eCpair.dca2legs);
@@ -2004,7 +2005,7 @@ class ElectronModule
           //   o2::dataformats::DCA impactParameterCasc;
           //   o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, cascadeParCov, 2.f, matCorr, &impactParameterCasc); // cascadeParCov is TrackParCov object
 
-          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, o2::track::PID::Electron, o2::track::PID::OmegaMinus);
+          //   auto eCpair = o2::aod::pwgem::dilepton::utils::makePairLeptonCascade(dfeC, collision, electron, cascade, fElectronCut.useElectronHypothesis ? o2::track::PID::Electron : electron.pidForTracking(), o2::track::PID::OmegaMinus, o2::constants::physics::MassElectron);
           //   registry.fill(HIST("SCT/eC/hDecayLength"), eCpair.lxy, eCpair.lz);
           //   registry.fill(HIST("SCT/eC/hCosPA"), eCpair.cospa);
           //   registry.fill(HIST("SCT/eC/hDCA2legs"), eCpair.dca2legs);
@@ -2103,7 +2104,7 @@ class ElectronModule
     //   }
 
     //   if constexpr (isTriggerAnalysis) {
-    //     if (collision.swtaliastmp_raw() == 0) {
+    //     if (collision.triggerMask_raw() == 0) {
     //       continue;
     //     }
     //   }
@@ -2185,7 +2186,7 @@ class ElectronModule
   // std::map<std::pair<int, int>, float> fMapTOFNsigmaPiReassociated; // map pair(collisionId, trackId) -> tof n sigma pi
   // std::map<std::pair<int, int>, float> fMapTOFNsigmaKaReassociated; // map pair(collisionId, trackId) -> tof n sigma ka
   // std::map<std::pair<int, int>, float> fMapTOFNsigmaPrReassociated; // map pair(collisionId, trackId) -> tof n sigma pr
-  std::map<std::pair<int, int>, float> fMapTOFBetaReassociated;     // map pair(collisionId, trackId) -> tof beta
+  std::map<std::pair<int, int>, float> fMapTOFBetaReassociated; // map pair(collisionId, trackId) -> tof beta
 
   int mRunNumber{0};
   float d_bz{0};

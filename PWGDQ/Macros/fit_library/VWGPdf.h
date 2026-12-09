@@ -25,12 +25,12 @@
 class VWGPdf : public RooAbsPdf
 {
  public:
-  VWGPdf(){};
+  VWGPdf() {}
   VWGPdf(const char* name, const char* title,
          RooAbsReal& _x,
-         RooAbsReal& _A,
-         RooAbsReal& _B,
-         RooAbsReal& _C);
+         RooAbsReal& A,
+         RooAbsReal& B,
+         RooAbsReal& C);
   VWGPdf(const VWGPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new VWGPdf(*this, newname); }
   inline virtual ~VWGPdf() {}

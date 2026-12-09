@@ -18,8 +18,6 @@
 #ifndef PWGCF_TWOPARTICLECORRELATIONS_DATAMODEL_LONGRANGEDERIVED_H_
 #define PWGCF_TWOPARTICLECORRELATIONS_DATAMODEL_LONGRANGEDERIVED_H_
 
-#include "PWGMM/Mult/DataModel/bestCollisionTable.h"
-
 #include "Common/DataModel/Multiplicity.h"
 
 #include <Framework/ASoA.h>
@@ -76,14 +74,6 @@ DECLARE_SOA_TABLE(LRFt0cMcTracks, "AOD", "LRFT0CMCTRACK",
                   lrcorrmctrktable::Phi);
 using LRFt0cMcTrack = LRFt0cMcTracks::iterator;
 
-DECLARE_SOA_TABLE(LRMftMcTracks, "AOD", "LRMFTMCTRACK",
-                  o2::soa::Index<>,
-                  lrcorrmctrktable::LRMcCollisionId,
-                  lrcorrmctrktable::Pt,
-                  lrcorrmctrktable::Eta,
-                  lrcorrmctrktable::Phi);
-using LRMftMcTrack = LRMftMcTracks::iterator;
-
 namespace lrcorrcolltable
 {
 DECLARE_SOA_INDEX_COLUMN(LRMcCollision, lrMcCollision);
@@ -117,7 +107,8 @@ DECLARE_SOA_TABLE(UpcLRCollisions, "AOD", "UPCLRCOLLISION",
                   lrcorrcolltable::Multiplicity,
                   lrcorrcolltable::TotalFT0AmplitudeA,
                   lrcorrcolltable::TotalFT0AmplitudeC,
-                  lrcorrcolltable::TotalFV0AmplitudeA);
+                  lrcorrcolltable::TotalFV0AmplitudeA,
+                  timestamp::Timestamp);
 using UpcLRCollision = UpcLRCollisions::iterator;
 
 DECLARE_SOA_TABLE(UpcSgLRCollisions, "AOD", "UPCSGLRCOLLISION",
@@ -159,6 +150,7 @@ DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
 DECLARE_SOA_COLUMN(IsCA, isCA, bool);
 DECLARE_SOA_COLUMN(IsReassigned, isReassigned, bool);
+DECLARE_SOA_COLUMN(IsTrackFT0Outer, isTrackFT0Outer, bool);
 
 enum TrackPid {
   kSpCharge,
@@ -193,7 +185,8 @@ DECLARE_SOA_TABLE(LRFt0aTracks, "AOD", "LRFT0ATRACK",
                   lrcorrtrktable::ChannelID,
                   lrcorrtrktable::Amplitude,
                   lrcorrtrktable::Eta,
-                  lrcorrtrktable::Phi);
+                  lrcorrtrktable::Phi,
+                  lrcorrtrktable::IsTrackFT0Outer);
 using LRFt0aTrack = LRFt0aTracks::iterator;
 
 DECLARE_SOA_TABLE(LRFt0cTracks, "AOD", "LRFT0CTRACK",
@@ -202,7 +195,8 @@ DECLARE_SOA_TABLE(LRFt0cTracks, "AOD", "LRFT0CTRACK",
                   lrcorrtrktable::ChannelID,
                   lrcorrtrktable::Amplitude,
                   lrcorrtrktable::Eta,
-                  lrcorrtrktable::Phi);
+                  lrcorrtrktable::Phi,
+                  lrcorrtrktable::IsTrackFT0Outer);
 using LRFt0cTrack = LRFt0cTracks::iterator;
 
 DECLARE_SOA_TABLE(LRV0Tracks, "AOD", "LRV0TRACK",
@@ -216,20 +210,6 @@ DECLARE_SOA_TABLE(LRV0Tracks, "AOD", "LRV0TRACK",
                   lrcorrtrktable::InvMass,
                   lrcorrtrktable::V0Type);
 using LRV0Track = LRV0Tracks::iterator;
-
-DECLARE_SOA_TABLE(LRMftTracks, "AOD", "LRMFTTRACK",
-                  o2::soa::Index<>,
-                  lrcorrtrktable::LRCollisionId,
-                  lrcorrtrktable::AmbDegree,
-                  lrcorrtrktable::Pt,
-                  lrcorrtrktable::Eta,
-                  lrcorrtrktable::Phi,
-                  fwdtrack::NClusters,
-                  fwdtrack::BestDCAXY,
-                  fwdtrack::BestDCAZ,
-                  lrcorrtrktable::IsCA,
-                  lrcorrtrktable::IsReassigned);
-using LRMftTrack = LRMftTracks::iterator;
 
 DECLARE_SOA_TABLE(UpcLRMidTracks, "AOD", "UPCLRMIDTRACK",
                   o2::soa::Index<>,
@@ -250,7 +230,8 @@ DECLARE_SOA_TABLE(UpcLRFt0aTracks, "AOD", "UPCLRFT0ATRACK",
                   lrcorrtrktable::ChannelID,
                   lrcorrtrktable::Amplitude,
                   lrcorrtrktable::Eta,
-                  lrcorrtrktable::Phi);
+                  lrcorrtrktable::Phi,
+                  lrcorrtrktable::IsTrackFT0Outer);
 using UpcLRFt0aTrack = UpcLRFt0aTracks::iterator;
 
 DECLARE_SOA_TABLE(UpcLRFt0cTracks, "AOD", "UPCLRFT0CTRACK",
@@ -259,7 +240,8 @@ DECLARE_SOA_TABLE(UpcLRFt0cTracks, "AOD", "UPCLRFT0CTRACK",
                   lrcorrtrktable::ChannelID,
                   lrcorrtrktable::Amplitude,
                   lrcorrtrktable::Eta,
-                  lrcorrtrktable::Phi);
+                  lrcorrtrktable::Phi,
+                  lrcorrtrktable::IsTrackFT0Outer);
 using UpcLRFt0cTrack = UpcLRFt0cTracks::iterator;
 
 DECLARE_SOA_TABLE(UpcLRV0Tracks, "AOD", "UPCLRV0TRACK",
@@ -274,19 +256,6 @@ DECLARE_SOA_TABLE(UpcLRV0Tracks, "AOD", "UPCLRV0TRACK",
                   lrcorrtrktable::V0Type);
 using UpcLRV0Track = UpcLRV0Tracks::iterator;
 
-DECLARE_SOA_TABLE(UpcLRMftTracks, "AOD", "UPCLRMFTTRACK",
-                  o2::soa::Index<>,
-                  lrcorrtrktable::UpcLRCollisionId,
-                  lrcorrtrktable::AmbDegree,
-                  lrcorrtrktable::Pt,
-                  lrcorrtrktable::Eta,
-                  lrcorrtrktable::Phi,
-                  fwdtrack::NClusters,
-                  fwdtrack::BestDCAXY,
-                  fwdtrack::BestDCAZ,
-                  lrcorrtrktable::IsCA,
-                  lrcorrtrktable::IsReassigned);
-using UpcLRMftTrack = UpcLRMftTracks::iterator;
 } // namespace o2::aod
 
 #endif // PWGCF_TWOPARTICLECORRELATIONS_DATAMODEL_LONGRANGEDERIVED_H_
